@@ -38,21 +38,21 @@
   },
   "homepage": "https://github.com/itsOwen/LetMeReShade.git",
   "devDependencies": {
-    "@biomejs/biome": "^2.2.5",
+    "@biomejs/biome": "^2.6.10",
     "@decky/rollup": "^1.0.2",
-    "@decky/ui": "^4.7.2",
-    "@types/react": "18.3.31",
+    "@types/react": "18.3.32",
     "@types/react-dom": "18.3.7",
     "@types/webpack": "^5.28.5",
     "husky": "^9.1.7",
-    "rollup": "^4.22.5",
-    "typescript": "^5.6.2",
-    "vitest": "^4.1.6"
+    "rollup": "^4.70.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
-    "@decky/api": "^1.1.2",
-    "react-icons": "^5.3.0",
-    "tslib": "^2.7.0"
+    "@decky/api": "^1.2.0",
+    "@decky/ui": "^5.0.4",
+    "react-icons": "^5.7.0",
+    "tslib": "^2.9.1"
   },
   "pnpm": {
     "minimumReleaseAge": 4320,
