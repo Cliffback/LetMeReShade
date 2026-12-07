@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1](https://github.com/Cliffback/LetMeReShade/compare/v1.9.0...v1.9.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* update Decky frontend packages for current loader compatibility ([502aacd](https://github.com/Cliffback/LetMeReShade/commit/502aacd65d052aad98382ddd224ad745db10981c))
+
 ## [1.9.0](https://github.com/Cliffback/LetMeReShade/compare/v1.8.1...v1.9.0) (2026-08-29)
 
 
