@@ -168,7 +168,7 @@ setup_shaders() {
             fi
             if [[ -d "$core_repo_dir/Textures" ]]; then
                 log_message "Copying essential ReShade core textures to merged directory"
-                cp -rf "$core_repo_dir/Textures"/* "$MAIN_PATH/ReShade_shaders/Merged/Textures/" 2>/dev/null || true
+                cp -Rf "$core_repo_dir/Textures"/* "$MAIN_PATH/ReShade_shaders/Merged/Textures/" 2>/dev/null || true
             fi
         fi
     else
@@ -222,13 +222,13 @@ setup_shaders() {
                     # Copy Shaders directory contents (all files)
                     if [[ -d "$repo_dir/Shaders" ]]; then
                         log_message "Copying all shader files from $shader_id/Shaders"
-                        cp -rf "$repo_dir/Shaders"/* "$MAIN_PATH/ReShade_shaders/Merged/Shaders/" 2>/dev/null || true
+                        cp -Rf "$repo_dir/Shaders"/* "$MAIN_PATH/ReShade_shaders/Merged/Shaders/" 2>/dev/null || true
                     fi
                     
                     # Copy Textures directory contents (all files)
                     if [[ -d "$repo_dir/Textures" ]]; then
                         log_message "Copying all texture files from $shader_id/Textures"
-                        cp -rf "$repo_dir/Textures"/* "$MAIN_PATH/ReShade_shaders/Merged/Textures/" 2>/dev/null || true
+                        cp -Rf "$repo_dir/Textures"/* "$MAIN_PATH/ReShade_shaders/Merged/Textures/" 2>/dev/null || true
                     fi
                     
                     # Copy any root-level shader files directly to Shaders directory
@@ -243,7 +243,7 @@ setup_shaders() {
                             subdir_name=$(basename "$subdir")
                             log_message "Copying additional directory: $subdir_name"
                             mkdir -p "$MAIN_PATH/ReShade_shaders/Merged/$subdir_name"
-                            cp -rf "$subdir"/* "$MAIN_PATH/ReShade_shaders/Merged/$subdir_name/" 2>/dev/null || true
+                            cp -Rf "$subdir"/* "$MAIN_PATH/ReShade_shaders/Merged/$subdir_name/" 2>/dev/null || true
                         fi
                     done
                 fi
@@ -304,7 +304,7 @@ setup_autohdr() {
         log_message "Copying all AutoHDR files to shader directory"
         if [[ -d "$temp_autohdr_dir" ]]; then
             # Copy all files and subdirectories
-            cp -rf "$temp_autohdr_dir"/* "$MAIN_PATH/ReShade_shaders/" 2>/dev/null || true
+            cp -Rf "$temp_autohdr_dir"/* "$MAIN_PATH/ReShade_shaders/" 2>/dev/null || true
         fi
         
         # If we're using merged shaders, also copy to merged directory
@@ -312,14 +312,14 @@ setup_autohdr() {
             log_message "Copying AutoHDR files to merged shaders directory"
             if [[ -d "$temp_autohdr_dir" ]]; then
                 # Copy all files and subdirectories to merged directory
-                cp -rf "$temp_autohdr_dir"/* "$MAIN_PATH/ReShade_shaders/Merged/" 2>/dev/null || true
+                cp -Rf "$temp_autohdr_dir"/* "$MAIN_PATH/ReShade_shaders/Merged/" 2>/dev/null || true
                 
                 # Ensure proper structure for Shaders and Textures subdirectories
                 if [[ -d "$temp_autohdr_dir/Shaders" ]]; then
-                    cp -rf "$temp_autohdr_dir/Shaders"/* "$MAIN_PATH/ReShade_shaders/Merged/Shaders/" 2>/dev/null || true
+                    cp -Rf "$temp_autohdr_dir/Shaders"/* "$MAIN_PATH/ReShade_shaders/Merged/Shaders/" 2>/dev/null || true
                 fi
                 if [[ -d "$temp_autohdr_dir/Textures" ]]; then
-                    cp -rf "$temp_autohdr_dir/Textures"/* "$MAIN_PATH/ReShade_shaders/Merged/Textures/" 2>/dev/null || true
+                    cp -Rf "$temp_autohdr_dir/Textures"/* "$MAIN_PATH/ReShade_shaders/Merged/Textures/" 2>/dev/null || true
                 fi
             fi
         fi
