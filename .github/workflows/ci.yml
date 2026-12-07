@@ -10,7 +10,7 @@ on:
 jobs:
   lint-bash:
     runs-on: ubuntu-latest
-    container: koalaman/shellcheck-alpine:stable
+    container: koalaman/shellcheck-alpine:v0.12.0
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck defaults/assets/*.sh
