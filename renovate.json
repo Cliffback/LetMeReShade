@@ -5,6 +5,7 @@
     "schedule:weekends",
     "group:allNonMajor"
   ],
+  "rebaseWhen": "behind-base-branch",
   "minimumReleaseAge": "3 days",
   "lockFileMaintenance": {
     "enabled": true
