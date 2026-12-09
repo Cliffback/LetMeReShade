@@ -92,6 +92,35 @@ interface ExecutableDetectionResponse {
   linux_game_warning?: boolean;
 }
 
+// Shown before patching a game that looks like a native Linux build.
+const LinuxGameModalContent = ({ gameName }: { gameName: string }) => (
+  <div style={{ textAlign: 'left' }}>
+    <p style={{ marginBottom: '16px' }}>
+      This appears to be a Linux version of <strong>{gameName}</strong>. ReShade
+      only works with Windows games running through Proton.
+    </p>
+
+    <p style={{ marginBottom: '8px', fontWeight: 'bold' }}>To fix this:</p>
+    <div style={{ marginBottom: '16px', paddingLeft: '8px' }}>
+      <div style={{ marginBottom: '4px' }}>• Right-click the game in Steam</div>
+      <div style={{ marginBottom: '4px' }}>
+        • Go to Properties → Compatibility
+      </div>
+      <div style={{ marginBottom: '4px' }}>
+        • Check "Force the use of a specific Steam Play compatibility tool"
+      </div>
+      <div style={{ marginBottom: '4px' }}>
+        • Select "Proton Experimental" or latest Proton version
+      </div>
+      <div style={{ marginBottom: '4px' }}>
+        • Reinstall the game to download the Windows version
+      </div>
+    </div>
+
+    <p style={{ marginBottom: '0' }}>Do you want to continue anyway?</p>
+  </div>
+);
+
 const SteamGamesSection = () => {
   const [selectedGame, setSelectedGame] = useState<GameInfo | null>(null);
   const [selectedDll, setSelectedDll] = useState<DllOverride | null>(null);
@@ -234,45 +263,12 @@ const SteamGamesSection = () => {
     // Check integrated Linux detection
     const linuxInfo = getLinuxDetectionInfo();
     if (linuxInfo?.is_linux_game && linuxInfo.confidence !== 'low') {
-      // Create enhanced Linux game warning modal
-      const LinuxGameModalContent = () => (
-        <div style={{ textAlign: 'left' }}>
-          <p style={{ marginBottom: '16px' }}>
-            This appears to be a Linux version of{' '}
-            <strong>{selectedGame.name}</strong>. ReShade only works with
-            Windows games running through Proton.
-          </p>
-
-          <p style={{ marginBottom: '8px', fontWeight: 'bold' }}>
-            To fix this:
-          </p>
-          <div style={{ marginBottom: '16px', paddingLeft: '8px' }}>
-            <div style={{ marginBottom: '4px' }}>
-              • Right-click the game in Steam
-            </div>
-            <div style={{ marginBottom: '4px' }}>
-              • Go to Properties → Compatibility
-            </div>
-            <div style={{ marginBottom: '4px' }}>
-              • Check "Force the use of a specific Steam Play compatibility
-              tool"
-            </div>
-            <div style={{ marginBottom: '4px' }}>
-              • Select "Proton Experimental" or latest Proton version
-            </div>
-            <div style={{ marginBottom: '4px' }}>
-              • Reinstall the game to download the Windows version
-            </div>
-          </div>
-
-          <p style={{ marginBottom: '0' }}>Do you want to continue anyway?</p>
-        </div>
-      );
-
       showModal(
         <ConfirmModal
           strTitle="Linux Game Detected"
-          strDescription={<LinuxGameModalContent />}
+          strDescription={
+            <LinuxGameModalContent gameName={selectedGame.name} />
+          }
           strOKButtonText="Continue Anyway"
           strCancelButtonText="Cancel"
           onOK={async () => {

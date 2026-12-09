@@ -69,6 +69,10 @@ const loadInstalledConfiguration = callable<[], any>(
   'load_installed_configuration',
 );
 
+// Derived from package.json, so it never changes at runtime. Computed once
+// here so effects can use it without re-running on every render.
+const versionOptions = getVersionOptions();
+
 function ReShadeInstallerSection() {
   const [installing, setInstalling] = useState<boolean>(false);
   const [uninstalling, setUninstalling] = useState<boolean>(false);
@@ -99,8 +103,6 @@ function ReShadeInstallerSection() {
   // State for shader preferences
   const [hasPreferences, setHasPreferences] = useState<boolean>(false);
   const [preferencesInfo, setPreferencesInfo] = useState<any>(null);
-
-  const versionOptions = getVersionOptions();
 
   useEffect(() => {
     const checkPath = async () => {
@@ -187,7 +189,9 @@ function ReShadeInstallerSection() {
     loadAutoHdrPref();
   }, []);
 
-  // Load installed configuration
+  // Load installed configuration, and reload it whenever the install state
+  // changes (pathExists is the trigger, not an input).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the install state changes
   useEffect(() => {
     const loadInstalledConfig = async () => {
       try {

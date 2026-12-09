@@ -58,3 +58,14 @@ test('empty library', async ({ page }) => {
   ).toBeVisible();
   await expect(s).toHaveScreenshot('empty.png');
 });
+
+test('Linux build warning before patching', async ({ page }) => {
+  await openScenario(page, 'linuxGame');
+  const s = section(page, title);
+  await pick(s, 'Select a game...', 'Cyberpunk 2077');
+  await expect(s.getByText('Linux Game Detected')).toBeVisible();
+  await pick(s, 'Select API/DLL override...', 'DXGI (DirectX 10/11/12)');
+  await s.getByRole('button', { name: 'Install ReShade' }).click();
+  await expect(modal(page).getByText('To fix this:')).toBeVisible();
+  await expect(modal(page)).toHaveScreenshot('linux-game-modal.png');
+});
