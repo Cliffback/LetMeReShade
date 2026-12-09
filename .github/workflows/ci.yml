@@ -69,6 +69,7 @@ jobs:
       - lint-py
       - typecheck
       - test-python
+      - test-visual
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -102,3 +103,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+
+  test-visual:
+    runs-on: ubuntu-latest
+    # Must match the @playwright/test version in package.json. Baselines are
+    # generated in this same image (pnpm test:visual:update).
+    container: mcr.microsoft.com/playwright:v1.65.2-noble
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright test -c visual/playwright.config.ts
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: visual-diffs
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

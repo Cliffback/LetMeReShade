@@ -204,6 +204,24 @@ For developers who want to test local changes easily, follow these steps:
    - Enable Developer Mode in Decky Loader settings
    - Install the plugin from the zip file
 
+### 🖼️ Visual Regression Tests
+
+The plugin UI only renders inside Steam, so the visual tests render it in a small harness (`visual/`) instead. Vite swaps `@decky/api` for fixture-driven mocks and `@decky/ui` for Steam-like stand-ins. Playwright then screenshots each section in named states (not installed, installed, loading, errors, long names, modals, and so on) and compares the result to the baselines in `visual/__screenshots__/`. Backend states live in `visual/fixtures/scenarios.ts`.
+
+The stand-ins only approximate Steam's styling. They catch regressions in the plugin's own markup and inline styles, not in Steam's components.
+
+Screenshots differ between machines because of fonts, so the tests always run in the official Playwright container (Podman or Docker required):
+
+```bash
+pnpm test:visual                 # compare against the baselines
+pnpm test:visual:update          # rewrite baselines after an intended UI change
+pnpm test:visual steam-games     # run one spec file
+```
+
+Review the changed PNGs before committing them. When CI fails, the `visual-diffs` artifact contains the HTML report with expected, actual, and diff images. `pnpm test:visual:ui` opens Playwright's UI mode on the host for debugging. Don't commit baselines made that way.
+
+**Live smoke test (local only).** `pnpm test:visual:live` connects to a running Steam client over CEF remote debugging (`STEAM_CDP_URL`, default `http://localhost:8080`). It opens the plugin in the Quick Access Menu, checks that every section renders, and attaches a screenshot to `playwright-report/live/`. Start Steam in gamepad UI with Decky first, for example with `pnpm dev-test`, or forward the port from a Deck with `ssh -N -L 8080:localhost:8080 deck@steamdeck`. The test skips if Steam or Decky isn't reachable.
+
 ## 🔄 Automatic Updates
 
 The plugin provides seamless updates for:

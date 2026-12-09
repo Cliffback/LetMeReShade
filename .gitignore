@@ -66,3 +66,8 @@ builds
 agents.md
 
 .worktrees
+
+# Playwright visual tests
+test-results/
+playwright-report/
+visual/.vite/
