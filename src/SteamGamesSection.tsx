@@ -629,6 +629,7 @@ const SteamGamesSection = () => {
             onChange={(option) => {
               setSelectedExecutablePath(option.data);
             }}
+            layout="below"
             strDefaultLabel="Select executable location..."
           />
         </PanelSectionRow>
@@ -740,6 +741,7 @@ const SteamGamesSection = () => {
                 setSelectedGame(option.data);
                 setResult('');
               }}
+              layout="below"
               strDefaultLabel="Select a game..."
             />
           </PanelSectionRow>
@@ -772,6 +774,7 @@ const SteamGamesSection = () => {
                     setResult('');
                   }
                 }}
+                layout="below"
                 strDefaultLabel="Select API/DLL override..."
               />
             </PanelSectionRow>

@@ -2567,7 +2567,7 @@ class Plugin:
                                         return config_result
                         else:
                             # Object format like Epic
-                            for _app_id, game_info in installed_data.items():
+                            for game_info in installed_data.values():
                                 app_name = game_info.get('appName') or game_info.get('app_name')
                                 install_path = os.path.normpath(game_info.get('install_path', ''))
 
