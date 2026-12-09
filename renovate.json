@@ -14,6 +14,11 @@
     {
       "matchPackagePatterns": ["^@decky/"],
       "groupName": "decky packages"
+    },
+    {
+      "description": "The CI container tag must match @playwright/test",
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright"
     }
   ]
 }
