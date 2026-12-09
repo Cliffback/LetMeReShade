@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "build": "rollup -c",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p visual",
     "watch": "rollup -c -w",
     "test": "vitest run",
+    "test:visual": "bash scripts/visual.sh",
+    "test:visual:update": "bash scripts/visual.sh --update-snapshots=changed",
+    "test:visual:ui": "playwright test -c visual/playwright.config.ts --ui",
+    "test:visual:live": "playwright test -c visual/live/playwright.config.ts",
     "lint": "biome check && shellcheck defaults/assets/*.sh && python3 -m ruff check main.py",
     "lint:js": "biome check",
     "lint:js:fix": "biome check --fix",
@@ -40,12 +44,18 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@decky/rollup": "^1.0.2",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/webpack": "^5.28.5",
+    "@vitejs/plugin-react": "^6.3.1",
     "husky": "^9.1.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "rollup": "^4.70.0",
     "typescript": "^5.9.3",
+    "vite": "^8.4.2",
     "vitest": "^4.1.12"
   },
   "dependencies": {

@@ -39,5 +39,10 @@
     "formatter": {
       "enabled": false
     }
+  },
+  "linter": {
+    "domains": {
+      "react": "none"
+    }
   }
 }

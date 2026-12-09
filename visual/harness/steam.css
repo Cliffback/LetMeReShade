@@ -1,0 +1,248 @@
+/*
+ * A rough copy of the Steam Quick Access Menu look. Values are eyeballed
+ * from the gamepad UI. The point is a stable frame around the plugin's own
+ * markup, not a pixel-perfect copy.
+ */
+
+:root {
+  /* Theme variables Decky provides, which the plugin uses in inline styles. */
+  --decky-selected-ui-bg: rgba(255, 255, 255, 0.1);
+  --decky-highlighted-ui-bg: rgba(255, 255, 255, 0.06);
+  --decky-subtle-border: rgba(255, 255, 255, 0.12);
+
+  --qam-bg: #0e141b;
+  --qam-text: #dcdedf;
+  --qam-muted: #8b929a;
+  --qam-button: #3d4450;
+  --qam-button-hover: #4a5361;
+  --qam-accent: #1a9fff;
+  --qam-separator: rgba(255, 255, 255, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: #000;
+  color: var(--qam-text);
+  font-family: "Motiva Sans", "Noto Sans", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.qam-panel {
+  width: 310px;
+  margin-left: auto;
+  min-height: 800px;
+  background: var(--qam-bg);
+  padding: 0 16px 24px;
+}
+
+.qam-title {
+  font-size: 16px;
+  font-weight: 700;
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--qam-separator);
+}
+
+.qam-section {
+  padding-top: 16px;
+}
+
+.qam-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--qam-muted);
+  padding-bottom: 6px;
+}
+
+.qam-row {
+  padding: 4px 0;
+}
+
+.qam-field {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--qam-separator);
+}
+
+.qam-field.disabled {
+  opacity: 0.5;
+}
+
+.qam-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qam-field-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.qam-field-description {
+  font-size: 12px;
+  color: var(--qam-muted);
+  margin-top: 4px;
+}
+
+.qam-field.below .qam-field-control {
+  width: 100%;
+}
+
+.qam-field:not(.below) .qam-field-control {
+  margin-left: auto;
+}
+
+.qam-button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 2px;
+  background: var(--qam-button);
+  color: #fff;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.qam-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.qam-button:hover:not(:disabled) {
+  background: var(--qam-button-hover);
+}
+
+.qam-button-primary {
+  background: var(--qam-accent);
+}
+
+.qam-toggle {
+  position: relative;
+  width: 38px;
+  height: 20px;
+  border: none;
+  border-radius: 10px;
+  background: #5a5f66;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.qam-toggle.on {
+  background: var(--qam-accent);
+}
+
+.qam-toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.qam-toggle.on .qam-toggle-knob {
+  left: 20px;
+}
+
+.qam-dropdown {
+  position: relative;
+}
+
+/* Decky's inline dropdown is a narrow control at the end of the row. */
+.qam-field:not(.below) .qam-dropdown {
+  width: 140px;
+}
+
+.qam-dropdown-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.qam-dropdown-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qam-dropdown-menu {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  background: #23262e;
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.qam-dropdown-option {
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.qam-dropdown-option[aria-selected="true"] {
+  background: var(--qam-button);
+}
+
+.qam-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.qam-modal {
+  width: min(640px, calc(100vw - 64px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, #2b2f38 0%, #1e2129 100%);
+  border-radius: 4px;
+  padding: 24px 32px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
+}
+
+.qam-modal-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 12px;
+}
+
+.qam-modal-body {
+  white-space: pre-line;
+  color: var(--qam-text);
+  margin-bottom: 24px;
+}
+
+.qam-modal-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.qam-modal-buttons > * {
+  flex: 1;
+}
