@@ -404,6 +404,7 @@ const NonSteamGamesSection = () => {
             onChange={(option) => {
               setSelectedExecutablePath(option.data);
             }}
+            layout="below"
             strDefaultLabel="Select executable location..."
           />
         </PanelSectionRow>
@@ -499,6 +500,7 @@ const NonSteamGamesSection = () => {
                 setSelectedGame(option.data);
                 setResult('');
               }}
+              layout="below"
               strDefaultLabel="Select a non-Steam game..."
             />
           </PanelSectionRow>
@@ -530,6 +532,7 @@ const NonSteamGamesSection = () => {
                     setResult('');
                   }
                 }}
+                layout="below"
                 strDefaultLabel="Select DLL override..."
               />
             </PanelSectionRow>

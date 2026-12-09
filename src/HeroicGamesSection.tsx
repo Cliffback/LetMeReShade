@@ -492,6 +492,7 @@ const HeroicGamesSection = () => {
             onChange={(option) => {
               setSelectedExecutablePath(option.data);
             }}
+            layout="below"
             strDefaultLabel="Select executable location..."
           />
         </PanelSectionRow>
@@ -588,6 +589,7 @@ const HeroicGamesSection = () => {
                 setSelectedGame(option.data);
                 setResult('');
               }}
+              layout="below"
               strDefaultLabel="Select a Heroic game..."
             />
           </PanelSectionRow>
@@ -619,6 +621,7 @@ const HeroicGamesSection = () => {
                     setResult('');
                   }
                 }}
+                layout="below"
                 strDefaultLabel="Select DLL override..."
               />
             </PanelSectionRow>

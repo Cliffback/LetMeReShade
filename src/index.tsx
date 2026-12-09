@@ -674,6 +674,7 @@ function ReShadeInstallerSection() {
               setSelectedVersion(selected);
             }
           }}
+          layout="below"
           strDefaultLabel="Select ReShade version..."
         />
       </PanelSectionRow>
