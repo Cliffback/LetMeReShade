@@ -21,7 +21,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/itsOwen/LetMeReShade.git"
+    "url": "git+https://github.com/Cliffback/LetMeReShade.git"
   },
   "keywords": [
     "decky",
@@ -34,9 +34,9 @@
   "author": "itsOwen",
   "license": "BSD-3-Clause",
   "bugs": {
-    "url": "https://github.com/itsOwen/LetMeReShade.git/issues"
+    "url": "https://github.com/Cliffback/LetMeReShade/issues"
   },
-  "homepage": "https://github.com/itsOwen/LetMeReShade.git",
+  "homepage": "https://github.com/Cliffback/LetMeReShade#readme",
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@decky/rollup": "^1.0.2",
