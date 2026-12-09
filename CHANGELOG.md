@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.2](https://github.com/Cliffback/LetMeReShade/compare/v1.9.1...v1.9.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **frontend:** unclip shader toggles and widen dropdowns ([#100](https://github.com/Cliffback/LetMeReShade/issues/100)) ([00da960](https://github.com/Cliffback/LetMeReShade/commit/00da960af07b0f84c1d9c0fd31fac2bb2dda3075))
+* point repository metadata at Cliffback/LetMeReShade ([#102](https://github.com/Cliffback/LetMeReShade/issues/102)) ([a7decb8](https://github.com/Cliffback/LetMeReShade/commit/a7decb88f7a89244a43ba69b50b125d2a97ec2bd)), closes [#91](https://github.com/Cliffback/LetMeReShade/issues/91)
+
 ## [1.9.1](https://github.com/Cliffback/LetMeReShade/compare/v1.9.0...v1.9.1) (2026-12-07)
 
 
