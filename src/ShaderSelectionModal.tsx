@@ -245,50 +245,11 @@ const ShaderSelectionModal = ({
                 backgroundColor: 'rgba(255,255,255,0.05)',
               }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  maxWidth: '100%',
-                }}
-              >
-                <div
-                  style={{
-                    flex: '1',
-                    marginRight: '12px',
-                    fontSize: '0.9em',
-                    fontWeight: 'bold',
-                  }}
-                >
-                  Select All ({shaderPackages.length} packages)
-                </div>
-                <div
-                  style={{
-                    flexShrink: 0,
-                    width: '65px',
-                    height: '35px',
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    overflow: 'hidden',
-                    position: 'relative',
-                  }}
-                >
-                  <div
-                    style={{
-                      maxWidth: '60px',
-                      maxHeight: '32px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <ToggleField
-                      checked={selectAll}
-                      onChange={handleSelectAllToggle}
-                    />
-                  </div>
-                </div>
-              </div>
+              <ToggleField
+                label={`Select All (${shaderPackages.length} packages)`}
+                checked={selectAll}
+                onChange={handleSelectAllToggle}
+              />
             </div>
 
             {shaderPackages.map((shader) => (
@@ -302,83 +263,13 @@ const ShaderSelectionModal = ({
                   backgroundColor: 'rgba(255,255,255,0.02)',
                 }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    maxWidth: '100%',
-                  }}
-                >
-                  <div
-                    style={{
-                      flex: '1',
-                      marginRight: '12px',
-                      minWidth: 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontWeight: 'bold',
-                        fontSize: '0.85em',
-                        marginBottom: '2px',
-                        wordWrap: 'break-word',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {shader.name}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.75em',
-                        opacity: 0.8,
-                        marginBottom: '4px',
-                        wordWrap: 'break-word',
-                        lineHeight: '1.2',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {shader.description}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.7em',
-                        opacity: 0.6,
-                        fontStyle: 'italic',
-                      }}
-                    >
-                      Size: {shader.size_mb}
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      flexShrink: 0,
-                      width: '65px',
-                      height: '35px',
-                      display: 'flex',
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      marginTop: '2px',
-                      overflow: 'hidden',
-                      position: 'relative',
-                    }}
-                  >
-                    <div
-                      style={{
-                        maxWidth: '60px',
-                        maxHeight: '32px',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <ToggleField
-                        checked={selectedShaders.has(shader.id)}
-                        onChange={(enabled) =>
-                          handleShaderToggle(shader.id, enabled)
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
+                <ToggleField
+                  key={shader.id}
+                  label={shader.name}
+                  description={`${shader.description} • ${shader.size_mb}`}
+                  checked={selectedShaders.has(shader.id)}
+                  onChange={(enabled) => handleShaderToggle(shader.id, enabled)}
+                />
               </div>
             ))}
 
