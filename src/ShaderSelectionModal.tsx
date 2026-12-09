@@ -249,6 +249,7 @@ const ShaderSelectionModal = ({
                 label={`Select All (${shaderPackages.length} packages)`}
                 checked={selectAll}
                 onChange={handleSelectAllToggle}
+                bottomSeparator="none"
               />
             </div>
 
@@ -264,11 +265,11 @@ const ShaderSelectionModal = ({
                 }}
               >
                 <ToggleField
-                  key={shader.id}
                   label={shader.name}
                   description={`${shader.description} • ${shader.size_mb}`}
                   checked={selectedShaders.has(shader.id)}
                   onChange={(enabled) => handleShaderToggle(shader.id, enabled)}
+                  bottomSeparator="none"
                 />
               </div>
             ))}
