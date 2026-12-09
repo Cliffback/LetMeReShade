@@ -38,6 +38,11 @@ sudo cp -r dist/* "$PLUGIN_DIR/dist/"
 sudo cp -r defaults/* "$PLUGIN_DIR/defaults/"
 sudo cp main.py package.json plugin.json "$PLUGIN_DIR/"
 sudo sed -i 's/"version": "\([^"]*\)"/"version": "\1-dev"/' "$PLUGIN_DIR/package.json"
+# Dev builds don't get Decky's downloaded remote binaries; link the installed
+# backup's bin so shader listing/installation works during local testing.
+if [ -d "$BACKUP_DIR/bin" ]; then
+  sudo ln -sfnT "$BACKUP_DIR/bin" "$PLUGIN_DIR/bin"
+fi
 echo "Dev build deployed to $PLUGIN_DIR"
 
 # 4. Restart Decky so it loads the new plugin
