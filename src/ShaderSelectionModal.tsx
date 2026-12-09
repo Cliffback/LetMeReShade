@@ -54,9 +54,49 @@ const ShaderSelectionModal = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
 
+  // Load the package list once when the modal opens. The initial selection
+  // is captured on mount so the default [] prop doesn't count as a change.
+  const [initialSelection] = useState(initialSelectedShaders);
   useEffect(() => {
+    const loadAvailableShaders = async () => {
+      try {
+        setLoading(true);
+        setError('');
+
+        const response = await getAvailableShaders();
+
+        if (response.status === 'success' && response.shaders) {
+          setShaderPackages(response.shaders);
+
+          // Initialize based on mode and initial selections
+          if (initialSelection.length > 0) {
+            const initialSet = new Set(initialSelection);
+            setSelectedShaders(initialSet);
+            setSelectAll(initialSelection.length === response.shaders.length);
+          } else {
+            // Default behavior: select all shaders
+            const allShaderIds = new Set(
+              response.shaders.map((shader) => shader.id),
+            );
+            setSelectedShaders(allShaderIds);
+            setSelectAll(true);
+          }
+        } else {
+          setError(response.message || 'Failed to load shader packages');
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        setError(`Error loading shaders: ${errorMsg}`);
+        await logError(
+          `ShaderSelectionModal -> loadAvailableShaders: ${errorMsg}`,
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadAvailableShaders();
-  }, []);
+  }, [initialSelection]);
 
   useEffect(() => {
     // Initialize with saved preferences if provided
@@ -66,45 +106,6 @@ const ShaderSelectionModal = ({
       setSelectAll(initialSelectedShaders.length === shaderPackages.length);
     }
   }, [initialSelectedShaders, shaderPackages]);
-
-  const loadAvailableShaders = async () => {
-    try {
-      setLoading(true);
-      setError('');
-
-      const response = await getAvailableShaders();
-
-      if (response.status === 'success' && response.shaders) {
-        setShaderPackages(response.shaders);
-
-        // Initialize based on mode and initial selections
-        if (initialSelectedShaders.length > 0) {
-          const initialSet = new Set(initialSelectedShaders);
-          setSelectedShaders(initialSet);
-          setSelectAll(
-            initialSelectedShaders.length === response.shaders.length,
-          );
-        } else {
-          // Default behavior: select all shaders
-          const allShaderIds = new Set(
-            response.shaders.map((shader) => shader.id),
-          );
-          setSelectedShaders(allShaderIds);
-          setSelectAll(true);
-        }
-      } else {
-        setError(response.message || 'Failed to load shader packages');
-      }
-    } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      setError(`Error loading shaders: ${errorMsg}`);
-      await logError(
-        `ShaderSelectionModal -> loadAvailableShaders: ${errorMsg}`,
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleShaderToggle = (shaderId: string, enabled: boolean) => {
     const newSelectedShaders = new Set(selectedShaders);
