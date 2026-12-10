@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.0](https://github.com/Cliffback/LetMeReShade/compare/v1.9.2...v1.10.0) (2026-12-10)
+
+
+### Features
+
+* let users pick a Steam game's executable manually ([#106](https://github.com/Cliffback/LetMeReShade/issues/106)) ([c418cce](https://github.com/Cliffback/LetMeReShade/commit/c418cce4efeb98726e91ca4d8e35fdef36a97714))
+* offer one-click ReShade update ([#105](https://github.com/Cliffback/LetMeReShade/issues/105)) ([d7cadcd](https://github.com/Cliffback/LetMeReShade/commit/d7cadcdc9a97ad06bca4e6e4005bfec1e518846e))
+
 ## [1.9.2](https://github.com/Cliffback/LetMeReShade/compare/v1.9.1...v1.9.2) (2026-12-09)
 
 
