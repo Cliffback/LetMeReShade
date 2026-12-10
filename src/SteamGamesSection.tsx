@@ -1,4 +1,4 @@
-import { callable } from '@decky/api';
+import { callable, FileSelectionType, openFilePicker } from '@decky/api';
 import {
   ButtonItem,
   ConfirmModal,
@@ -8,6 +8,11 @@ import {
   showModal,
 } from '@decky/ui';
 import { useEffect, useState } from 'react';
+
+import {
+  manualOptionValue,
+  resolveExecutableSelection,
+} from './executableSelection';
 
 // Import the callable functions
 const manageGameReShade = callable<
@@ -20,6 +25,9 @@ const listInstalledGames = callable<[], GameListResponse>(
 );
 const findGameExecutablePath = callable<[string], ExecutableDetectionResponse>(
   'find_game_executable_path',
+);
+const getSteamGamePath = callable<[string], { status: string; path?: string }>(
+  'get_steam_game_path',
 );
 const logError = callable<[string], void>('log_error');
 
@@ -103,6 +111,7 @@ const SteamGamesSection = () => {
   const [checkingExecutable, setCheckingExecutable] = useState<boolean>(false);
   const [selectedExecutablePath, setSelectedExecutablePath] =
     useState<string>('');
+  const [manualExecutablePath, setManualExecutablePath] = useState<string>('');
 
   const dllOverrides: DllOverride[] = [
     { label: 'Automatic (Enhanced Detection)', value: 'auto' },
@@ -139,6 +148,8 @@ const SteamGamesSection = () => {
   // Unified detection - one call for both executable and Linux detection
   useEffect(() => {
     const checkExecutableDetection = async () => {
+      setManualExecutablePath('');
+
       if (!selectedGame) {
         setExecutableDetection(null);
         setSelectedExecutablePath('');
@@ -438,6 +449,46 @@ const SteamGamesSection = () => {
     }
   };
 
+  const handleBrowseExecutable = async () => {
+    if (!selectedGame) return;
+
+    try {
+      let startPath = '';
+      try {
+        const pathResponse = await getSteamGamePath(selectedGame.appid);
+        if (pathResponse.status === 'success' && pathResponse.path) {
+          startPath = pathResponse.path;
+        }
+      } catch (error) {
+        await logError(
+          `SteamGamesSection -> getSteamGamePath: ${String(error)}`,
+        );
+      }
+
+      const res = await openFilePicker(
+        FileSelectionType.FILE,
+        startPath,
+        true,
+        true,
+        undefined,
+        ['exe'],
+        false,
+      );
+      const picked = res?.realpath ?? res?.path;
+      if (!picked) return;
+
+      setManualExecutablePath(picked);
+      setSelectedExecutablePath(picked);
+    } catch (error) {
+      setResult(
+        `Error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      await logError(
+        `SteamGamesSection -> handleBrowseExecutable: ${String(error)}`,
+      );
+    }
+  };
+
   // Updated rendering function for integrated detection info
   const renderDetectionInfo = () => {
     if (!executableDetection || executableDetection.status !== 'success')
@@ -517,24 +568,17 @@ const SteamGamesSection = () => {
             </div>
           </PanelSectionRow>
         )}
-
-        {renderExecutableSelection()}
       </>
     );
   };
 
   const renderExecutableSelection = () => {
-    if (!executableDetection || executableDetection.status !== 'success')
-      return null;
-
-    const steamLogsResult = executableDetection.steam_logs_result;
-    const enhancedResult = executableDetection.enhanced_detection_result;
-    const recommendedMethod = executableDetection.recommended_method;
-
-    // Skip if we detected a Linux game
-    if (enhancedResult?.status === 'linux_game_detected') return null;
+    const steamLogsResult = executableDetection?.steam_logs_result;
+    const enhancedResult = executableDetection?.enhanced_detection_result;
+    const recommendedMethod = executableDetection?.recommended_method;
 
     const executableOptions: Array<{
+      value: string;
       path: string;
       filename: string;
       method: string;
@@ -544,13 +588,36 @@ const SteamGamesSection = () => {
       displayLabel: string;
     }> = [];
 
+    // Add the manually picked executable first so it always stays selectable
+    if (manualExecutablePath) {
+      const manualFilename =
+        manualExecutablePath.split('/').pop() || manualExecutablePath;
+      executableOptions.push({
+        value: manualOptionValue(manualExecutablePath),
+        path: manualExecutablePath,
+        filename: manualFilename,
+        method: 'Manual selection',
+        isRecommended: false,
+        relative_path:
+          manualExecutablePath.split('/').slice(0, -1).join('/') || '/',
+        displayLabel: `${manualFilename} - Manual`,
+      });
+    }
+
+    // Only add detected options when detection actually produced candidates
+    const detectionSucceeded = executableDetection?.status === 'success';
+    const linuxGameDetected = enhancedResult?.status === 'linux_game_detected';
+
     // Add Steam logs result if available
     if (
+      detectionSucceeded &&
+      !linuxGameDetected &&
       steamLogsResult?.status === 'success' &&
       steamLogsResult.executable_path
     ) {
       const isRecommended = recommendedMethod === 'steam_logs';
       executableOptions.push({
+        value: steamLogsResult.executable_path,
         path: steamLogsResult.executable_path,
         filename:
           steamLogsResult.filename ||
@@ -565,6 +632,8 @@ const SteamGamesSection = () => {
 
     // Add enhanced detection results if available
     if (
+      detectionSucceeded &&
+      !linuxGameDetected &&
       enhancedResult?.status === 'success' &&
       enhancedResult.all_executables
     ) {
@@ -581,6 +650,7 @@ const SteamGamesSection = () => {
             recommendedMethod === 'enhanced_detection' &&
             exe.path === enhancedResult.executable_path;
           executableOptions.push({
+            value: exe.path,
             path: exe.path,
             filename: exe.filename,
             method: 'Enhanced Detection',
@@ -622,12 +692,21 @@ const SteamGamesSection = () => {
         <PanelSectionRow>
           <DropdownItem
             rgOptions={executableOptions.map((option) => ({
-              data: option.path,
+              data: option.value,
               label: option.displayLabel,
             }))}
-            selectedOption={selectedExecutablePath}
+            selectedOption={
+              manualExecutablePath
+                ? manualOptionValue(manualExecutablePath)
+                : selectedExecutablePath
+            }
             onChange={(option) => {
-              setSelectedExecutablePath(option.data);
+              const resolved = resolveExecutableSelection(
+                option.data,
+                manualExecutablePath,
+              );
+              setSelectedExecutablePath(resolved.selectedExecutablePath);
+              setManualExecutablePath(resolved.manualExecutablePath);
             }}
             layout="below"
             strDefaultLabel="Select executable location..."
@@ -696,29 +775,40 @@ const SteamGamesSection = () => {
               </PanelSectionRow>
             );
           })()}
-
-        {steamLogsResult?.status !== 'success' && (
-          <PanelSectionRow>
-            <div
-              style={{
-                padding: '8px',
-                backgroundColor: 'rgba(33, 150, 243, 0.1)',
-                borderRadius: '4px',
-                border: '1px solid rgba(33, 150, 243, 0.3)',
-                fontSize: '0.85em',
-              }}
-            >
-              <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>
-                💡 Want Steam Console Logs detection?
-              </div>
-              <div>
-                Launch {selectedGame?.name} once, then close it and try again.
-                This will populate Steam logs for 100% accurate detection.
-              </div>
-            </div>
-          </PanelSectionRow>
-        )}
       </>
+    );
+  };
+
+  // Shown when Steam logs have not produced a result yet: launched once, the
+  // game populates logs that make detection exact.
+  const renderSteamLogsHint = () => {
+    if (
+      !executableDetection ||
+      executableDetection.steam_logs_result?.status === 'success'
+    ) {
+      return null;
+    }
+
+    return (
+      <PanelSectionRow>
+        <div
+          style={{
+            padding: '8px',
+            backgroundColor: 'rgba(33, 150, 243, 0.1)',
+            borderRadius: '4px',
+            border: '1px solid rgba(33, 150, 243, 0.3)',
+            fontSize: '0.85em',
+          }}
+        >
+          <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>
+            💡 Want Steam Console Logs detection?
+          </div>
+          <div>
+            Launch {selectedGame?.name} once, then close it and try again. This
+            will populate Steam logs for 100% accurate detection.
+          </div>
+        </div>
+      </PanelSectionRow>
     );
   };
 
@@ -756,6 +846,26 @@ const SteamGamesSection = () => {
           )}
 
           {renderDetectionInfo()}
+
+          {renderExecutableSelection()}
+
+          {selectedGame && !checkingExecutable && (
+            <>
+              <PanelSectionRow>
+                <ButtonItem layout="below" onClick={handleBrowseExecutable}>
+                  📂 Browse for executable…
+                </ButtonItem>
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <div style={{ fontSize: '0.85em', opacity: 0.7 }}>
+                  Choice is not saved between sessions. Remove ReShade uses the
+                  selected executable.
+                </div>
+              </PanelSectionRow>
+            </>
+          )}
+
+          {renderSteamLogsHint()}
 
           {selectedGame && (
             <PanelSectionRow>
