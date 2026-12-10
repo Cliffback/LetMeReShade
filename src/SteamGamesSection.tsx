@@ -9,6 +9,11 @@ import {
 } from '@decky/ui';
 import { useEffect, useState } from 'react';
 
+import {
+  manualOptionValue,
+  resolveExecutableSelection,
+} from './executableSelection';
+
 // Import the callable functions
 const manageGameReShade = callable<
   [string, string, string, string, string],
@@ -573,6 +578,7 @@ const SteamGamesSection = () => {
     const recommendedMethod = executableDetection?.recommended_method;
 
     const executableOptions: Array<{
+      value: string;
       path: string;
       filename: string;
       method: string;
@@ -587,6 +593,7 @@ const SteamGamesSection = () => {
       const manualFilename =
         manualExecutablePath.split('/').pop() || manualExecutablePath;
       executableOptions.push({
+        value: manualOptionValue(manualExecutablePath),
         path: manualExecutablePath,
         filename: manualFilename,
         method: 'Manual selection',
@@ -610,6 +617,7 @@ const SteamGamesSection = () => {
     ) {
       const isRecommended = recommendedMethod === 'steam_logs';
       executableOptions.push({
+        value: steamLogsResult.executable_path,
         path: steamLogsResult.executable_path,
         filename:
           steamLogsResult.filename ||
@@ -642,6 +650,7 @@ const SteamGamesSection = () => {
             recommendedMethod === 'enhanced_detection' &&
             exe.path === enhancedResult.executable_path;
           executableOptions.push({
+            value: exe.path,
             path: exe.path,
             filename: exe.filename,
             method: 'Enhanced Detection',
@@ -683,12 +692,21 @@ const SteamGamesSection = () => {
         <PanelSectionRow>
           <DropdownItem
             rgOptions={executableOptions.map((option) => ({
-              data: option.path,
+              data: option.value,
               label: option.displayLabel,
             }))}
-            selectedOption={selectedExecutablePath}
+            selectedOption={
+              manualExecutablePath
+                ? manualOptionValue(manualExecutablePath)
+                : selectedExecutablePath
+            }
             onChange={(option) => {
-              setSelectedExecutablePath(option.data);
+              const resolved = resolveExecutableSelection(
+                option.data,
+                manualExecutablePath,
+              );
+              setSelectedExecutablePath(resolved.selectedExecutablePath);
+              setManualExecutablePath(resolved.manualExecutablePath);
             }}
             layout="below"
             strDefaultLabel="Select executable location..."
