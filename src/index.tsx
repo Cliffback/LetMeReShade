@@ -14,7 +14,12 @@ import HeroicGamesSection from './HeroicGamesSection';
 import NonSteamGamesSection from './NonSteamGamesSection';
 import ShaderSelectionModal from './ShaderSelectionModal';
 import SteamGamesSection from './SteamGamesSection';
-import { getVersionOptions, VersionOption } from './versionOptions';
+import {
+  compareVersions,
+  getLatestVersion,
+  getVersionOptions,
+  type VersionOption,
+} from './versionOptions';
 
 interface InstallResult {
   status: string;
@@ -101,6 +106,13 @@ function ReShadeInstallerSection() {
   const [preferencesInfo, setPreferencesInfo] = useState<any>(null);
 
   const versionOptions = getVersionOptions();
+  const latest = getLatestVersion();
+  const updateAvailable = Boolean(
+    pathExists === true &&
+      currentVersionInfo?.version &&
+      latest &&
+      compareVersions(latest, currentVersionInfo.version) > 0,
+  );
 
   useEffect(() => {
     const checkPath = async () => {
@@ -263,6 +275,36 @@ function ReShadeInstallerSection() {
     return undefined;
   }, [uninstallResult]);
 
+  const runInstallAndRefresh = async (
+    addon: boolean,
+    version: string,
+    autohdr: boolean,
+    shaders: string[],
+    versionOption?: VersionOption,
+  ) => {
+    setInstalling(true);
+    try {
+      const result = await runInstallReShade(addon, version, autohdr, shaders);
+      setInstallResult(result);
+
+      // If installation was successful, reload installed config
+      if (result.status === 'success') {
+        const configResult = await loadInstalledConfiguration();
+        if (configResult.status === 'success' && configResult.config) {
+          setInstalledConfig(configResult.config);
+        }
+        const resolvedVersionOption =
+          versionOption ?? versionOptions.find((v) => v.value === version);
+        if (resolvedVersionOption) {
+          setSelectedVersion(resolvedVersionOption);
+        }
+        setConfigChanged(false);
+      }
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   const handleInstallClick = async () => {
     if (!selectedVersion) {
       setInstallResult({
@@ -282,59 +324,30 @@ function ReShadeInstallerSection() {
         prefResult.selected_shaders.length > 0
       ) {
         // Use saved preferences directly - no popup
-        setInstalling(true);
-        const result = await runInstallReShade(
+        await runInstallAndRefresh(
           addonEnabled,
           selectedVersion.value,
           autoHdrEnabled,
           prefResult.selected_shaders,
         );
-        setInstallResult(result);
-
-        // If installation was successful, reload installed config
-        if (result.status === 'success') {
-          const configResult = await loadInstalledConfiguration();
-          if (configResult.status === 'success' && configResult.config) {
-            setInstalledConfig(configResult.config);
-          }
-          setConfigChanged(false);
-        }
-        setInstalling(false);
       } else {
         // No preferences saved, show selection modal
         const modalResult = showModal(
           <ShaderSelectionModal
             onConfirm={async (selectedShaders: string[]) => {
               try {
-                setInstalling(true);
-
                 // Save shader preferences so future config comparisons work correctly
                 await saveShaderPreferences(selectedShaders);
 
-                const result = await runInstallReShade(
+                await runInstallAndRefresh(
                   addonEnabled,
                   selectedVersion.value,
                   autoHdrEnabled,
                   selectedShaders,
                 );
-                setInstallResult(result);
-
-                // If installation was successful, reload installed config
-                if (result.status === 'success') {
-                  const configResult = await loadInstalledConfiguration();
-                  if (
-                    configResult.status === 'success' &&
-                    configResult.config
-                  ) {
-                    setInstalledConfig(configResult.config);
-                  }
-                  setConfigChanged(false);
-                }
               } catch (e) {
                 setInstallResult({ status: 'error', message: String(e) });
                 await logError(`Install error: ${String(e)}`);
-              } finally {
-                setInstalling(false);
               }
             }}
             onCancel={() => {
@@ -350,6 +363,41 @@ function ReShadeInstallerSection() {
     } catch (e) {
       setInstallResult({ status: 'error', message: String(e) });
       await logError(`Install error: ${String(e)}`);
+    }
+  };
+
+  const handleUpdateClick = async () => {
+    if (!latest) {
+      return;
+    }
+
+    try {
+      // Reinstall with the installed settings, never the current toggles
+      const addon =
+        installedConfig?.with_addon ?? currentVersionInfo?.addon ?? false;
+      const autohdr = installedConfig?.with_autohdr ?? false;
+
+      let shaders: string[];
+      if (
+        Array.isArray(installedConfig?.selected_shaders) &&
+        installedConfig.selected_shaders.length > 0
+      ) {
+        shaders = installedConfig.selected_shaders;
+      } else {
+        const prefResult = await loadShaderPreferences();
+        shaders =
+          prefResult?.status === 'success' &&
+          Array.isArray(prefResult.selected_shaders) &&
+          prefResult.selected_shaders.length > 0
+            ? prefResult.selected_shaders
+            : ['all'];
+      }
+
+      const latestOption = versionOptions.find((v) => v.value === latest);
+      await runInstallAndRefresh(addon, latest, autohdr, shaders, latestOption);
+    } catch (e) {
+      setInstallResult({ status: 'error', message: String(e) });
+      await logError(`Update error: ${String(e)}`);
     }
   };
 
@@ -641,6 +689,36 @@ function ReShadeInstallerSection() {
               '🔴 ReShade Not Installed'
             )}
           </div>
+        </PanelSectionRow>
+      )}
+
+      {updateAvailable && (
+        <PanelSectionRow>
+          <div
+            style={{
+              padding: '8px',
+              marginBottom: '8px',
+              backgroundColor: 'rgba(255, 167, 38, 0.1)',
+              borderRadius: '4px',
+              border: '1px solid rgba(255, 167, 38, 0.3)',
+              fontSize: '0.9em',
+            }}
+          >
+            ⬆️ ReShade {latest} available (installed{' '}
+            {currentVersionInfo?.version})
+          </div>
+        </PanelSectionRow>
+      )}
+
+      {updateAvailable && (
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={handleUpdateClick}
+            disabled={installing}
+          >
+            Update to ReShade {latest}
+          </ButtonItem>
         </PanelSectionRow>
       )}
 
