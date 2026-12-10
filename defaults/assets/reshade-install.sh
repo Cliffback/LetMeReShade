@@ -392,6 +392,20 @@ setup_reshade() {
     ln -sfn "$target_dir" "$RESHADE_PATH/latest"
     echo "$RESHADE_VERSION$version_suffix" > "$RESHADE_PATH/LVERS"
     
+    # Remove stale version directories, keeping only the freshly installed one.
+    # latest is a symlink (-type d excludes it), and LVERS plus the
+    # d3dcompiler_47.dll files are not directories, so they are left untouched.
+    while IFS= read -r stale_dir; do
+        if [[ "$stale_dir" == "$target_dir" ]]; then
+            continue
+        fi
+        stale_name="$(basename "$stale_dir")"
+        if [[ "$stale_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(_[0-9.]+)?(_Addon)?$ ]]; then
+            log_message "Removing outdated ReShade folder: $stale_name"
+            rm -rf "$stale_dir"
+        fi
+    done < <(find "$RESHADE_PATH" -mindepth 1 -maxdepth 1 -type d)
+
     # Create version indicator file
     if [[ $addon_support -eq 1 ]]; then
         touch "$target_dir/addon_version"
