@@ -290,7 +290,9 @@ class TestRecordingAtPatchTime:
         (latest / 'ReShade64.dll').write_bytes(b'dll')
         (main_path / 'reshade' / 'd3dcompiler_47.dll.64').write_bytes(b'dll')
 
-    def test_steam_install_records_entry_and_uninstall_removes_it(self, plugin, tmp_path, monkeypatch):
+    def test_steam_install_records_entry_and_uninstall_removes_it(
+        self, plugin, tmp_path, monkeypatch
+    ):
         library = tmp_path / 'library'
         common = library / 'steamapps' / 'common'
         game = common / 'Game'
@@ -322,9 +324,7 @@ class TestRecordingAtPatchTime:
 
         monkeypatch.setattr(main.subprocess, 'run', fake_run)
 
-        response = asyncio.run(
-            plugin.manage_game_reshade('1234', 'install', 'd3d11', '', '')
-        )
+        response = asyncio.run(plugin.manage_game_reshade('1234', 'install', 'd3d11', '', ''))
 
         assert response['status'] == 'success'
         entry = plugin._load_patched_games_cache()['entries']['steam:1234']
@@ -374,9 +374,7 @@ class TestRecordingAtPatchTime:
         exe_path.write_bytes(b'MZ')
 
         response = asyncio.run(
-            plugin.install_reshade_for_non_steam_game(
-                str(game_path), 'd3d9', str(exe_path), '4242'
-            )
+            plugin.install_reshade_for_non_steam_game(str(game_path), 'd3d9', str(exe_path), '4242')
         )
 
         assert response['status'] == 'success'
@@ -389,4 +387,3 @@ class TestRecordingAtPatchTime:
         asyncio.run(plugin.uninstall_reshade_for_non_steam_game(str(game_path), '4242'))
 
         assert 'nonsteam:4242' not in (plugin._load_patched_games_cache()['entries'])
-
