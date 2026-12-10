@@ -757,30 +757,40 @@ const SteamGamesSection = () => {
               </PanelSectionRow>
             );
           })()}
-
-        {executableDetection?.status === 'success' &&
-          steamLogsResult?.status !== 'success' && (
-            <PanelSectionRow>
-              <div
-                style={{
-                  padding: '8px',
-                  backgroundColor: 'rgba(33, 150, 243, 0.1)',
-                  borderRadius: '4px',
-                  border: '1px solid rgba(33, 150, 243, 0.3)',
-                  fontSize: '0.85em',
-                }}
-              >
-                <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>
-                  💡 Want Steam Console Logs detection?
-                </div>
-                <div>
-                  Launch {selectedGame?.name} once, then close it and try again.
-                  This will populate Steam logs for 100% accurate detection.
-                </div>
-              </div>
-            </PanelSectionRow>
-          )}
       </>
+    );
+  };
+
+  // Shown when Steam logs have not produced a result yet: launched once, the
+  // game populates logs that make detection exact.
+  const renderSteamLogsHint = () => {
+    if (
+      !executableDetection ||
+      executableDetection.steam_logs_result?.status === 'success'
+    ) {
+      return null;
+    }
+
+    return (
+      <PanelSectionRow>
+        <div
+          style={{
+            padding: '8px',
+            backgroundColor: 'rgba(33, 150, 243, 0.1)',
+            borderRadius: '4px',
+            border: '1px solid rgba(33, 150, 243, 0.3)',
+            fontSize: '0.85em',
+          }}
+        >
+          <div style={{ marginBottom: '4px', fontWeight: 'bold' }}>
+            💡 Want Steam Console Logs detection?
+          </div>
+          <div>
+            Launch {selectedGame?.name} once, then close it and try again. This
+            will populate Steam logs for 100% accurate detection.
+          </div>
+        </div>
+      </PanelSectionRow>
     );
   };
 
@@ -822,16 +832,22 @@ const SteamGamesSection = () => {
           {renderExecutableSelection()}
 
           {selectedGame && !checkingExecutable && (
-            <PanelSectionRow>
-              <ButtonItem
-                layout="below"
-                onClick={handleBrowseExecutable}
-                description="Pick a .exe when auto-detection fails or the wrong file wins. The choice is not saved between sessions, and Remove ReShade uses whichever executable is selected above."
-              >
-                📂 Browse for executable…
-              </ButtonItem>
-            </PanelSectionRow>
+            <>
+              <PanelSectionRow>
+                <ButtonItem layout="below" onClick={handleBrowseExecutable}>
+                  📂 Browse for executable…
+                </ButtonItem>
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <div style={{ fontSize: '0.85em', opacity: 0.7 }}>
+                  Choice is not saved between sessions. Remove ReShade uses the
+                  selected executable.
+                </div>
+              </PanelSectionRow>
+            </>
           )}
+
+          {renderSteamLogsHint()}
 
           {selectedGame && (
             <PanelSectionRow>
