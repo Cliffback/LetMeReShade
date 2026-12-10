@@ -822,6 +822,18 @@ class Plugin:
             decky.logger.error(f'Error in find_game_executable_path: {e!s}')
             return {'status': 'error', 'message': str(e)}
 
+    async def get_steam_game_path(self, appid: str) -> dict:
+        """
+        Return the base install path for a Steam game, used as the starting directory
+        for a manual executable pick. Falls back to the Steam common folder.
+        """
+        try:
+            return {'status': 'success', 'path': self._find_game_path(appid)}
+        except Exception as e:
+            fallback = os.path.expanduser('~/.local/share/Steam/steamapps/common')
+            decky.logger.error(f'Error in get_steam_game_path: {e!s}. Using {fallback}')
+            return {'status': 'success', 'path': fallback}
+
     async def find_heroic_game_executable_path(self, game_path: str, game_name: str) -> dict:
         """
         Find executable paths for a Heroic game, similar to Steam game detection
@@ -1563,9 +1575,21 @@ class Plugin:
             script_path = assets_dir / 'reshade-game-manager.sh'
 
             # Track if user selected a specific executable path
-            using_user_selected_path = bool(
-                selected_executable_path and os.path.exists(selected_executable_path)
-            )
+            if selected_executable_path and not selected_executable_path.lower().endswith('.exe'):
+                return {
+                    'status': 'error',
+                    'message': (
+                        f'Selected executable is not a .exe file: {selected_executable_path}'
+                    ),
+                }
+
+            if selected_executable_path and not os.path.isfile(selected_executable_path):
+                return {
+                    'status': 'error',
+                    'message': (f'Selected executable does not exist: {selected_executable_path}'),
+                }
+
+            using_user_selected_path = bool(selected_executable_path)
 
             try:
                 # Use selected executable path if provided, otherwise use detection
