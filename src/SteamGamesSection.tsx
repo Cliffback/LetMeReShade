@@ -8,6 +8,12 @@ import {
   showModal,
 } from '@decky/ui';
 import { useEffect, useState } from 'react';
+import {
+  patchedStatusText,
+  refreshPatchedGames,
+  steamPatchedKey,
+  usePatchedGames,
+} from './patchedGames';
 
 // Import the callable functions
 const manageGameReShade = callable<
@@ -103,6 +109,12 @@ const SteamGamesSection = () => {
   const [checkingExecutable, setCheckingExecutable] = useState<boolean>(false);
   const [selectedExecutablePath, setSelectedExecutablePath] =
     useState<string>('');
+
+  const { entries: patchedEntries } = usePatchedGames();
+  const patchedKeys = new Set(Object.keys(patchedEntries));
+  const selectedPatched = selectedGame
+    ? patchedEntries[steamPatchedKey(selectedGame.appid)]
+    : undefined;
 
   const dllOverrides: DllOverride[] = [
     { label: 'Automatic (Enhanced Detection)', value: 'auto' },
@@ -369,6 +381,7 @@ const SteamGamesSection = () => {
                   `Successfully patched ${selectedGame.name} with ${dllValue.toUpperCase()}.\nPress HOME key in-game to open ReShade overlay.`,
                 );
               }
+              await refreshPatchedGames();
             } else {
               setResult(
                 `Failed to patch: ${response.message || 'Unknown error'}`,
@@ -422,6 +435,7 @@ const SteamGamesSection = () => {
               setResult(
                 `Successfully removed ReShade from ${selectedGame.name}`,
               );
+              await refreshPatchedGames();
             } else {
               setResult(
                 `Failed to unpatch: ${response.message || 'Unknown error'}`,
@@ -734,7 +748,7 @@ const SteamGamesSection = () => {
             <DropdownItem
               rgOptions={games.map((game) => ({
                 data: game,
-                label: game.name,
+                label: `${patchedKeys.has(steamPatchedKey(game.appid)) ? '✅ ' : ''}${game.name}`,
               }))}
               selectedOption={selectedGame ? selectedGame : undefined}
               onChange={(option) => {
@@ -745,6 +759,14 @@ const SteamGamesSection = () => {
               strDefaultLabel="Select a game..."
             />
           </PanelSectionRow>
+
+          {selectedGame && selectedPatched && (
+            <PanelSectionRow>
+              <div style={{ fontSize: '0.9em', opacity: 0.9 }}>
+                {patchedStatusText(selectedPatched)}
+              </div>
+            </PanelSectionRow>
+          )}
 
           {selectedGame && checkingExecutable && (
             <PanelSectionRow>
@@ -803,7 +825,7 @@ const SteamGamesSection = () => {
                   onClick={handlePatch}
                   disabled={!selectedDll}
                 >
-                  🔧 Install ReShade
+                  {selectedPatched ? 'Reinstall' : '🔧 Install ReShade'}
                 </ButtonItem>
               </PanelSectionRow>
               <PanelSectionRow>

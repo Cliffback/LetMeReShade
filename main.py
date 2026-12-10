@@ -1,17 +1,161 @@
+import asyncio
 import contextlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
 import decky
 
+# Marker file written into every patched game directory by the install scripts.
+MARKER_NAME = 'ReShade_README.txt'
+# DLL names ReShade can use as an override when the README does not name one.
+COMMON_DLL_NAMES = ('d3d8', 'd3d9', 'd3d11', 'd3d12', 'ddraw', 'dinput8', 'dxgi', 'opengl32')
+# Disposable cache of patched games; always rebuildable from the markers on disk.
+PATCHED_GAMES_SCHEMA_VERSION = 1
+PATCHED_GAMES_CACHE_FILENAME = 'patched_games.json'
+PATCHED_GAMES_CACHE_MAX_AGE = 24 * 60 * 60
+
 
 def _noop_debug(_msg):
     """No-op logger for when no logger is provided."""
+
+
+def _parse_reshade_readme(directory) -> dict | None:
+    """Parse a ReShade_README.txt marker written by LetMeReShade.
+
+    Returns {'dll', 'arch', 'exe'} (exe may be an empty string), or None when the
+    marker is missing, unreadable, or was not written by this plugin.
+    """
+    try:
+        with open(
+            os.path.join(str(directory), MARKER_NAME), encoding='utf-8', errors='ignore'
+        ) as f:
+            content = f.read()
+    except (OSError, TypeError):
+        return None
+
+    # The plugin header differs between Steam and Heroic wording, so match the name only.
+    if 'LetMeReShade' not in content:
+        return None
+
+    parsed = {'dll': '', 'arch': '', 'exe': ''}
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('DLL Override:'):
+            parsed['dll'] = stripped.split(':', 1)[1].strip()
+        elif stripped.startswith('Architecture:'):
+            match = re.search(r'(\d+)', stripped.split(':', 1)[1])
+            parsed['arch'] = match.group(1) if match else ''
+        elif stripped.startswith('Exact Executable:'):
+            parsed['exe'] = stripped.split(':', 1)[1].strip()
+    return parsed
+
+
+def _find_marker_dirs(base, max_depth: int) -> list:
+    """Breadth-first search for directories containing a ReShade marker.
+
+    ``max_depth`` counts directory levels below ``base`` (which is level 0).
+    Symlinked directories are never followed and permission errors are ignored.
+    """
+    results = []
+    try:
+        root = Path(base)
+        if not root.is_dir():
+            return results
+    except OSError:
+        return results
+
+    queue = [(root, 0)]
+    while queue:
+        current, depth = queue.pop(0)
+        try:
+            if os.path.exists(os.path.join(str(current), MARKER_NAME)):
+                results.append(current)
+        except OSError:
+            pass
+
+        if depth >= max_depth:
+            continue
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            queue.append((Path(entry.path), depth + 1))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return results
+
+
+def _pick_marker_dir(directories) -> Path | None:
+    """Prefer the shallowest marker, then the one with the newest marker mtime."""
+
+    def sort_key(directory):
+        try:
+            mtime = os.path.getmtime(os.path.join(str(directory), MARKER_NAME))
+        except OSError:
+            mtime = 0
+        return (len(Path(directory).parts), -mtime)
+
+    ordered = sorted(directories, key=sort_key)
+    return ordered[0] if ordered else None
+
+
+def _files_ok(directory, dll) -> bool:
+    """Check that a patched directory still contains the files ReShade needs."""
+    try:
+        directory = str(directory)
+        if dll:
+            return os.path.exists(os.path.join(directory, f'{dll}.dll'))
+        if any(os.path.exists(os.path.join(directory, f'{name}.dll')) for name in COMMON_DLL_NAMES):
+            return True
+        return os.path.exists(os.path.join(directory, 'ReShade_shaders'))
+    except OSError:
+        return False
+
+
+def _steam_common_for_dir(directory) -> str | None:
+    """Return the nearest ancestor ending in steamapps/common, if any."""
+    try:
+        current = Path(directory).absolute()
+    except (OSError, TypeError):
+        return None
+    for candidate in (current, *current.parents):
+        parts = candidate.parts[-2:]
+        if len(parts) == 2 and parts[0] == 'steamapps' and parts[1] == 'common':
+            return str(candidate)
+    return None
+
+
+def _build_patched_entry(
+    kind, appid, name, game_path, marker_dir, parsed, container, source='scan', exe=''
+) -> dict:
+    """Assemble a cache entry from a marker directory and parsed README data."""
+    parsed = parsed or {}
+    try:
+        patched_at = int(os.path.getmtime(os.path.join(str(marker_dir), MARKER_NAME)))
+    except OSError:
+        patched_at = 0
+    return {
+        'kind': kind,
+        'appid': str(appid or ''),
+        'name': name or '',
+        'game_path': str(game_path or ''),
+        'dir': str(marker_dir),
+        'exe': (exe or parsed.get('exe') or ''),
+        'dll': parsed.get('dll') or '',
+        'arch': parsed.get('arch') or '',
+        'container': str(container or ''),
+        'patched_at': patched_at,
+        'source': source,
+    }
 
 
 def score_steam_executable(exe_info: dict, game_name: str, logger=None) -> float:
@@ -356,6 +500,9 @@ class Plugin:
 
         # Cache for executable paths
         self.executable_cache = {}
+
+        # Patched-game discovery state (lock created lazily on first use)
+        self._patched_games_lock = None
 
         # Create necessary directories
         os.makedirs(self.main_path, exist_ok=True)
@@ -1655,6 +1802,11 @@ class Plugin:
             if process.returncode != 0:
                 return {'status': 'error', 'message': process.stderr}
 
+            if action == 'install':
+                self._record_steam_patch(appid, game_path, dll_override)
+            elif action == 'uninstall':
+                self._remove_patched_game(f'steam:{appid}')
+
             return {'status': 'success', 'output': process.stdout}
         except Exception as e:
             decky.logger.error(str(e))
@@ -1854,6 +2006,439 @@ class Plugin:
             decky.logger.error(f'Error listing non-Steam games: {e!s}')
             return {'status': 'error', 'message': str(e)}
 
+    # --- Patched game discovery -------------------------------------------------
+
+    def _patched_games_cache_path(self) -> str:
+        return os.path.join(self.main_path, PATCHED_GAMES_CACHE_FILENAME)
+
+    def _load_patched_games_cache(self) -> dict | None:
+        """Load the disposable cache; any malformed content counts as "no cache"."""
+        try:
+            with open(self._patched_games_cache_path(), encoding='utf-8') as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return None
+
+        if not isinstance(data, dict):
+            return None
+        if data.get('schema_version') != PATCHED_GAMES_SCHEMA_VERSION:
+            return None
+        entries = data.get('entries')
+        if not isinstance(entries, dict):
+            return None
+        if any(not isinstance(value, dict) for value in entries.values()):
+            return None
+        try:
+            data['scanned_at'] = int(data.get('scanned_at', 0))
+        except (TypeError, ValueError):
+            data['scanned_at'] = 0
+        return data
+
+    def _save_patched_games_cache(self, data: dict) -> None:
+        """Atomically persist the cache; failures are logged, never raised."""
+        tmp_path = None
+        try:
+            os.makedirs(self.main_path, exist_ok=True)
+            fd, tmp_path = tempfile.mkstemp(
+                dir=self.main_path, prefix='.patched_games.', suffix='.tmp'
+            )
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2)
+            os.chmod(tmp_path, 0o644)
+            os.replace(tmp_path, self._patched_games_cache_path())
+            tmp_path = None
+        except Exception as e:
+            decky.logger.warning(f'Could not write patched games cache: {e!s}')
+        finally:
+            if tmp_path is not None:
+                with contextlib.suppress(OSError):
+                    os.remove(tmp_path)
+
+    def _record_patched_game(self, key: str, entry: dict) -> None:
+        """Add or replace one entry without rescanning. Never raises."""
+        try:
+            cache = self._load_patched_games_cache()
+            if cache is None:
+                cache = {
+                    'schema_version': PATCHED_GAMES_SCHEMA_VERSION,
+                    'scanned_at': int(time.time()),
+                    'entries': {},
+                }
+            cache.setdefault('entries', {})[key] = entry
+            cache['schema_version'] = PATCHED_GAMES_SCHEMA_VERSION
+            cache.setdefault('scanned_at', int(time.time()))
+            self._save_patched_games_cache(cache)
+        except Exception as e:
+            decky.logger.warning(f'Could not record patched game {key}: {e!s}')
+
+    def _remove_patched_game(self, key: str) -> None:
+        """Remove one entry without rescanning. Never raises."""
+        try:
+            cache = self._load_patched_games_cache()
+            if cache is None:
+                return
+            entries = cache.get('entries') or {}
+            if key in entries:
+                del entries[key]
+                self._save_patched_games_cache(cache)
+        except Exception as e:
+            decky.logger.warning(f'Could not remove patched game {key}: {e!s}')
+
+    def _record_steam_patch(self, appid: str, game_path: str, dll_override: str) -> None:
+        """Record a Steam patch, resolving where the script actually wrote the marker."""
+        try:
+            marker_dir = game_path if _parse_reshade_readme(game_path) else None
+            game_root = self._steam_game_root(appid)
+            if marker_dir is None:
+                search_root = game_root if game_root and os.path.isdir(game_root) else game_path
+                if search_root and os.path.isdir(search_root):
+                    picked = _pick_marker_dir(_find_marker_dirs(search_root, 4))
+                    marker_dir = str(picked) if picked else None
+            if marker_dir is None:
+                # The script may have relocated the install; verification will flag this.
+                marker_dir = game_path
+
+            parsed = _parse_reshade_readme(marker_dir) or {}
+            fallback_dll = '' if dll_override == 'auto' else dll_override
+            if not parsed.get('dll'):
+                parsed['dll'] = fallback_dll
+            if not parsed.get('arch'):
+                parsed['arch'] = ''
+
+            container = _steam_common_for_dir(marker_dir) or (
+                _steam_common_for_dir(game_root) if game_root else None
+            )
+            if game_root:
+                resolved_game_path = game_root
+            elif container:
+                relative = os.path.relpath(str(marker_dir), container)
+                first = relative.split(os.sep)[0]
+                resolved_game_path = (
+                    os.path.join(container, first)
+                    if first not in ('', os.curdir)
+                    else str(marker_dir)
+                )
+            else:
+                resolved_game_path = str(game_path)
+                container = str(game_path)
+
+            name = ''
+            for app in self._get_steam_apps():
+                if app['appid'] == str(appid):
+                    name = app['name'] or app['installdir']
+                    break
+
+            entry = _build_patched_entry(
+                'steam',
+                appid,
+                name or os.path.basename(resolved_game_path),
+                resolved_game_path,
+                marker_dir,
+                parsed,
+                container,
+                source='install',
+            )
+            entry['available'] = True
+            entry['files_ok'] = _files_ok(marker_dir, entry['dll'])
+            self._record_patched_game(f'steam:{appid}', entry)
+        except Exception as e:
+            decky.logger.warning(f'Could not record Steam patch for {appid}: {e!s}')
+
+    def _record_heroic_patch(
+        self, game_path: str, exe_dir: str, dll_override: str, game_name: str = ''
+    ) -> None:
+        """Record a Heroic (or delegated non-Steam) patch using README data."""
+        try:
+            parsed = _parse_reshade_readme(exe_dir) or {}
+            fallback_dll = '' if dll_override == 'auto' else dll_override
+            if not parsed.get('dll'):
+                parsed['dll'] = fallback_dll
+            if not parsed.get('arch'):
+                parsed['arch'] = ''
+
+            clean_path = str(game_path).rstrip('/') or str(game_path)
+            container = os.path.dirname(clean_path) or clean_path
+            entry = _build_patched_entry(
+                'heroic',
+                '',
+                game_name or os.path.basename(clean_path),
+                game_path,
+                exe_dir,
+                parsed,
+                container,
+                source='install',
+            )
+            entry['available'] = True
+            entry['files_ok'] = _files_ok(exe_dir, entry['dll'])
+            self._record_patched_game(f'heroic:{game_path}', entry)
+        except Exception as e:
+            decky.logger.warning(f'Could not record Heroic patch for {game_path}: {e!s}')
+
+    def _get_steam_apps(self) -> list:
+        """List installed Steam apps (appid, name, installdir, library)."""
+        apps = []
+        steam_root = Path(decky.HOME) / '.steam' / 'steam'
+        library_file = steam_root / 'steamapps' / 'libraryfolders.vdf'
+        if not library_file.exists():
+            return apps
+
+        library_paths = []
+        try:
+            with open(library_file, encoding='utf-8') as file:
+                for line in file:
+                    if '"path"' in line:
+                        path = line.split('"path"')[1].strip().strip('"').replace('\\\\', '/')
+                        library_paths.append(path)
+        except OSError as e:
+            decky.logger.warning(f'Could not read Steam library file: {e!s}')
+            return apps
+
+        for library_path in library_paths:
+            steamapps_path = Path(library_path) / 'steamapps'
+            if not steamapps_path.exists():
+                continue
+            for manifest_path in steamapps_path.glob('appmanifest_*.acf'):
+                info = {'appid': '', 'name': '', 'installdir': '', 'library': library_path}
+                try:
+                    with open(manifest_path, encoding='utf-8', errors='ignore') as manifest:
+                        for line in manifest:
+                            if '"appid"' in line:
+                                info['appid'] = line.split('"appid"')[1].strip().strip('"')
+                            elif '"name"' in line:
+                                info['name'] = line.split('"name"')[1].strip().strip('"')
+                            elif '"installdir"' in line:
+                                info['installdir'] = (
+                                    line.split('"installdir"')[1].strip().strip('"')
+                                )
+                except OSError:
+                    continue
+                if info['appid'] and info['installdir']:
+                    apps.append(info)
+        return apps
+
+    def _steam_game_root(self, appid: str) -> str | None:
+        for app in self._get_steam_apps():
+            if app['appid'] == str(appid):
+                return os.path.join(app['library'], 'steamapps', 'common', app['installdir'])
+        return None
+
+    def _get_non_steam_shortcuts(self) -> list:
+        """Discover non-Steam shortcuts the same way list_non_steam_games does."""
+        games = []
+        try:
+            steam_root = Path(decky.HOME) / '.steam' / 'steam'
+            userdata_path = steam_root / 'userdata'
+            if not userdata_path.exists():
+                return games
+
+            seen_ids = set()
+            for user_dir in userdata_path.iterdir():
+                if not user_dir.is_dir():
+                    continue
+                shortcuts_file = user_dir / 'config' / 'shortcuts.vdf'
+                if not shortcuts_file.exists():
+                    continue
+                for entry in self._parse_shortcuts_vdf(str(shortcuts_file)):
+                    app_name = entry.get('appname', entry.get('AppName', ''))
+                    exe = entry.get('exe', entry.get('Exe', ''))
+                    start_dir = entry.get('StartDir', '')
+                    app_id = entry.get('appid', entry.get('AppId', 0))
+                    if not app_name or not exe:
+                        continue
+                    unsigned_id = app_id & 0xFFFFFFFF if isinstance(app_id, int) else app_id
+                    if unsigned_id in seen_ids:
+                        continue
+                    exe = exe.strip('"')
+                    start_dir = start_dir.strip('"')
+                    if not exe.lower().endswith('.exe'):
+                        continue
+                    seen_ids.add(unsigned_id)
+                    games.append(
+                        {
+                            'name': app_name,
+                            'exe': exe,
+                            'start_dir': start_dir,
+                            'appid': str(unsigned_id),
+                        }
+                    )
+        except Exception as e:
+            decky.logger.warning(f'Could not discover non-Steam shortcuts: {e!s}')
+        return games
+
+    def _scan_patched_games_sync(self, heroic_games: list | None = None) -> dict:
+        """Scan Steam, Heroic, and non-Steam games for ReShade markers."""
+        entries = {}
+        seen_dirs = set()
+
+        def already_seen(directory) -> bool:
+            try:
+                real = os.path.realpath(str(directory))
+            except OSError:
+                real = str(directory)
+            if real in seen_dirs:
+                return True
+            seen_dirs.add(real)
+            return False
+
+        # Steam first: it wins a dedupe against Heroic or non-Steam sources.
+        for app in self._get_steam_apps():
+            try:
+                common = os.path.join(app['library'], 'steamapps', 'common')
+                if not os.path.isdir(common):
+                    continue
+                game_root = os.path.join(common, app['installdir'])
+                if not os.path.isdir(game_root):
+                    continue
+                marker_dir = _pick_marker_dir(_find_marker_dirs(game_root, 4))
+                if marker_dir is None or already_seen(marker_dir):
+                    continue
+                marker_dir = str(marker_dir)
+                container = _steam_common_for_dir(marker_dir) or common
+                entries[f'steam:{app["appid"]}'] = _build_patched_entry(
+                    'steam',
+                    app['appid'],
+                    app['name'] or app['installdir'],
+                    game_root,
+                    marker_dir,
+                    _parse_reshade_readme(marker_dir),
+                    container,
+                )
+            except Exception as e:
+                decky.logger.warning(f'Patched scan skipped Steam app {app}: {e!s}')
+
+        # Heroic games come from the async discovery, passed in by the caller.
+        for game in heroic_games or []:
+            try:
+                game_path = game.get('path') or ''
+                if not game_path or not os.path.isdir(game_path):
+                    continue
+                marker_dir = _pick_marker_dir(_find_marker_dirs(game_path, 4))
+                if marker_dir is None or already_seen(marker_dir):
+                    continue
+                marker_dir = str(marker_dir)
+                container = _steam_common_for_dir(marker_dir) or os.path.dirname(
+                    game_path.rstrip('/')
+                )
+                entries[f'heroic:{game_path}'] = _build_patched_entry(
+                    'heroic',
+                    '',
+                    game.get('name') or os.path.basename(game_path),
+                    game_path,
+                    marker_dir,
+                    _parse_reshade_readme(marker_dir),
+                    container,
+                )
+            except Exception as e:
+                decky.logger.warning(f'Patched scan skipped Heroic game {game}: {e!s}')
+
+        for shortcut in self._get_non_steam_shortcuts():
+            try:
+                exe_dir = os.path.dirname(shortcut['exe'])
+                start_dir = shortcut['start_dir']
+                marker_dir = exe_dir if _parse_reshade_readme(exe_dir) else None
+                if marker_dir is None:
+                    search_root = start_dir if start_dir and os.path.isdir(start_dir) else exe_dir
+                    if search_root and os.path.isdir(search_root):
+                        picked = _pick_marker_dir(_find_marker_dirs(search_root, 3))
+                        marker_dir = str(picked) if picked else None
+                if marker_dir is None or already_seen(marker_dir):
+                    continue
+                game_path = start_dir or exe_dir
+                container = game_path if os.path.isdir(game_path) else exe_dir
+                container = _steam_common_for_dir(marker_dir) or container
+                entries[f'nonsteam:{shortcut["appid"]}'] = _build_patched_entry(
+                    'nonsteam',
+                    shortcut['appid'],
+                    shortcut['name'],
+                    game_path,
+                    marker_dir,
+                    _parse_reshade_readme(marker_dir),
+                    container,
+                    exe=shortcut['exe'],
+                )
+            except Exception as e:
+                decky.logger.warning(f'Patched scan skipped non-Steam game {shortcut}: {e!s}')
+
+        return {'scanned_at': int(time.time()), 'entries': entries}
+
+    def _verify_patched_entry(self, entry: dict) -> str:
+        """Return 'keep', 'drop', or 'unavailable' for a cached entry."""
+        try:
+            directory = entry.get('dir') or ''
+            container = entry.get('container') or ''
+            marker = os.path.join(str(directory), MARKER_NAME) if directory else ''
+
+            if directory and os.path.isdir(directory) and marker and os.path.exists(marker):
+                with contextlib.suppress(OSError):
+                    entry['patched_at'] = int(os.path.getmtime(marker))
+                entry['available'] = True
+                entry['files_ok'] = _files_ok(directory, entry.get('dll') or '')
+                return 'keep'
+
+            if not directory or not os.path.exists(directory):
+                if container and os.path.exists(container):
+                    return 'drop'
+                entry['available'] = False
+                entry['files_ok'] = False
+                return 'unavailable'
+
+            return 'drop'
+        except Exception as e:
+            decky.logger.warning(f'Could not verify patched game entry: {e!s}')
+            return 'unavailable'
+
+    def _get_patched_games_lock(self):
+        if self._patched_games_lock is None:
+            self._patched_games_lock = asyncio.Lock()
+        return self._patched_games_lock
+
+    async def list_patched_games(self, force_scan: bool = False) -> dict:
+        """Return patched games, scanning at most once until the cache expires."""
+        try:
+            async with self._get_patched_games_lock():
+                now = int(time.time())
+                cache = None if force_scan else self._load_patched_games_cache()
+                needs_scan = (
+                    force_scan
+                    or cache is None
+                    or now - int(cache.get('scanned_at', 0)) > PATCHED_GAMES_CACHE_MAX_AGE
+                )
+
+                if needs_scan:
+                    heroic_games = []
+                    try:
+                        heroic_result = await self.find_heroic_games()
+                        if heroic_result.get('status') == 'success':
+                            heroic_games = heroic_result.get('games') or []
+                    except Exception as e:
+                        decky.logger.warning(f'Could not discover Heroic games for scan: {e!s}')
+                    scan = await asyncio.to_thread(self._scan_patched_games_sync, heroic_games)
+                    entries = scan.get('entries') or {}
+                    scanned_at = int(scan.get('scanned_at', now))
+                else:
+                    entries = dict(cache.get('entries') or {})
+                    scanned_at = int(cache.get('scanned_at', now))
+
+                survivors = {}
+                for key, entry in entries.items():
+                    if not isinstance(entry, dict):
+                        continue
+                    if self._verify_patched_entry(entry) == 'drop':
+                        continue
+                    survivors[key] = entry
+
+                self._save_patched_games_cache(
+                    {
+                        'schema_version': PATCHED_GAMES_SCHEMA_VERSION,
+                        'scanned_at': scanned_at,
+                        'entries': survivors,
+                    }
+                )
+                return {'status': 'success', 'scanned_at': scanned_at, 'entries': survivors}
+        except Exception as e:
+            decky.logger.error(f'Error listing patched games: {e!s}')
+            return {'status': 'error', 'message': str(e), 'entries': {}}
+
     async def find_non_steam_game_executable_path(
         self, exe_path: str, start_dir: str, game_name: str
     ) -> dict:
@@ -2009,20 +2594,72 @@ class Plugin:
             return {'status': 'error', 'method': 'non_steam_detection', 'message': str(e)}
 
     async def install_reshade_for_non_steam_game(
-        self, game_path: str, dll_override: str = 'dxgi', selected_executable_path: str = ''
+        self,
+        game_path: str,
+        dll_override: str = 'dxgi',
+        selected_executable_path: str = '',
+        appid: str = '',
     ) -> dict:
         """Install ReShade for a non-Steam game. Delegates to the Heroic installer since the logic is identical."""
         decky.logger.info(
             f'Installing ReShade for non-Steam game at: {game_path} (exe: {selected_executable_path})'
         )
-        return await self.install_reshade_for_heroic_game(
+        response = await self.install_reshade_for_heroic_game(
             game_path, dll_override, selected_executable_path
         )
+        if response.get('status') == 'success' and appid:
+            # The delegate records under the Heroic key; this install is non-Steam instead.
+            self._remove_patched_game(f'heroic:{game_path}')
+            self._record_non_steam_patch(
+                game_path,
+                appid,
+                response.get('exe_dir') or game_path,
+                dll_override,
+                selected_executable_path,
+            )
+        return response
 
-    async def uninstall_reshade_for_non_steam_game(self, game_path: str) -> dict:
+    async def uninstall_reshade_for_non_steam_game(self, game_path: str, appid: str = '') -> dict:
         """Uninstall ReShade from a non-Steam game. Delegates to the Heroic uninstaller."""
         decky.logger.info(f'Uninstalling ReShade from non-Steam game at: {game_path}')
-        return await self.uninstall_reshade_for_heroic_game(game_path)
+        response = await self.uninstall_reshade_for_heroic_game(game_path)
+        if response.get('status') == 'success' and appid:
+            self._remove_patched_game(f'nonsteam:{appid}')
+        return response
+
+    def _record_non_steam_patch(
+        self,
+        game_path: str,
+        appid: str,
+        exe_dir: str,
+        dll_override: str,
+        selected_executable_path: str = '',
+    ) -> None:
+        """Record a non-Steam patch, keyed by the shortcut appid."""
+        try:
+            parsed = _parse_reshade_readme(exe_dir) or {}
+            fallback_dll = '' if dll_override == 'auto' else dll_override
+            if not parsed.get('dll'):
+                parsed['dll'] = fallback_dll
+            if not parsed.get('arch'):
+                parsed['arch'] = ''
+
+            entry = _build_patched_entry(
+                'nonsteam',
+                appid,
+                os.path.basename(str(game_path).rstrip('/')),
+                game_path,
+                exe_dir,
+                parsed,
+                game_path,
+                source='install',
+                exe=selected_executable_path,
+            )
+            entry['available'] = True
+            entry['files_ok'] = _files_ok(exe_dir, entry['dll'])
+            self._record_patched_game(f'nonsteam:{appid}', entry)
+        except Exception as e:
+            decky.logger.warning(f'Could not record non-Steam patch for {appid}: {e!s}')
 
     async def find_heroic_games(self) -> dict:
         """Find games installed through Heroic Launcher using the config file"""
@@ -2680,7 +3317,11 @@ class Plugin:
             return {'status': 'error', 'message': str(e)}
 
     async def install_reshade_for_heroic_game(
-        self, game_path: str, dll_override: str = 'd3d9', selected_executable_path: str = ''
+        self,
+        game_path: str,
+        dll_override: str = 'd3d9',
+        selected_executable_path: str = '',
+        game_name: str = '',
     ) -> dict:
         """Install ReShade for a Heroic game by copying files instead of symlinks and properly configuring ReShade.ini"""
         try:
@@ -2981,9 +3622,12 @@ Note: If ReShadePreset.ini already existed, your previous settings were preserve
                         )
                         os.remove(existing_addon)
 
+            self._record_heroic_patch(game_path, exe_dir, dll_override, game_name)
+
             return {
                 'status': 'success',
                 'output': f'ReShade installed successfully for Heroic game using {dll_override} override.',
+                'exe_dir': exe_dir,
             }
         except Exception as e:
             decky.logger.error(f'Error installing ReShade for Heroic game: {e!s}')
@@ -3477,6 +4121,8 @@ Note: If ReShadePreset.ini already existed, your previous settings were preserve
                 else:
                     shutil.rmtree(shaders_path)
                 decky.logger.info(f'Removed {shaders_path}')
+
+            self._remove_patched_game(f'heroic:{game_path}')
 
             # Check if ReShadePreset.ini exists and inform user it's preserved
             preset_path = os.path.join(exe_dir, 'ReShadePreset.ini')
