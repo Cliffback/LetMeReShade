@@ -46,7 +46,7 @@
     "husky": "^9.1.7",
     "rollup": "^4.70.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^5.0.0"
   },
   "dependencies": {
     "@decky/api": "^1.2.0",
