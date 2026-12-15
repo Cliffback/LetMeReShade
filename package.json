@@ -66,6 +66,16 @@
   "remote_binary_bundling": false,
   "remote_binary": [
     {
+      "name": "reshade_6.9.0.exe",
+      "url": "https://reshade.me/downloads/ReShade_Setup_6.9.0.exe",
+      "sha256hash": "da0cd5c7b1e310e657458d69a88593249f5b484c3df925d81ed862a5e1bf175a"
+    },
+    {
+      "name": "reshade_6.9.0_addon.exe",
+      "url": "https://reshade.me/downloads/ReShade_Setup_6.9.0_Addon.exe",
+      "sha256hash": "838cff900d7a3f43825ec53bdeb48cf16db0583096005b05d144f0336312bddc"
+    },
+    {
       "name": "reshade_6.8.0.exe",
       "url": "https://reshade.me/downloads/ReShade_Setup_6.8.0.exe",
       "sha256hash": "207aea16205fbf952bc8fe1879966672454cf04002e7ad34237c7990a5b3c0b4"
@@ -84,16 +94,6 @@
       "name": "reshade_6.7.3_addon.exe",
       "url": "https://reshade.me/downloads/ReShade_Setup_6.7.3_Addon.exe",
       "sha256hash": "c78db69bd127e98054bd496fb422655f4a1cc664e28f8d12ce9835b2647bc571"
-    },
-    {
-      "name": "reshade_6.6.2.exe",
-      "url": "https://reshade.me/downloads/ReShade_Setup_6.6.2.exe",
-      "sha256hash": "807e145eab98903b20f1fc743598a74e3a3be7394ab015b7f64231228168f04e"
-    },
-    {
-      "name": "reshade_6.6.2_addon.exe",
-      "url": "https://reshade.me/downloads/ReShade_Setup_6.6.2_Addon.exe",
-      "sha256hash": "208d710e21e15cd871fe37256bf97aad587620b4602c389453b7e099b7ba3217"
     },
     {
       "name": "d3dcompiler_47.dll",
