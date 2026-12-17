@@ -8,6 +8,12 @@ import {
   showModal,
 } from '@decky/ui';
 import { useEffect, useState } from 'react';
+import {
+  nonSteamPatchedKey,
+  patchedStatusText,
+  refreshPatchedGames,
+  usePatchedGames,
+} from './patchedGames';
 
 // Define interfaces
 interface NonSteamGameInfo {
@@ -71,12 +77,13 @@ const findNonSteamGameExecutablePath = callable<
   NonSteamExecutableDetectionResponse
 >('find_non_steam_game_executable_path');
 const installReshadeForNonSteamGame = callable<
-  [string, string, string],
+  [string, string, string, string],
   NonSteamResponse
 >('install_reshade_for_non_steam_game');
-const uninstallReshadeForNonSteamGame = callable<[string], NonSteamResponse>(
-  'uninstall_reshade_for_non_steam_game',
-);
+const uninstallReshadeForNonSteamGame = callable<
+  [string, string],
+  NonSteamResponse
+>('uninstall_reshade_for_non_steam_game');
 const detectHeroicGameApi = callable<
   [string],
   { status: string; api?: string; message?: string }
@@ -98,6 +105,12 @@ const NonSteamGamesSection = () => {
   const [checkingExecutable, setCheckingExecutable] = useState<boolean>(false);
   const [selectedExecutablePath, setSelectedExecutablePath] =
     useState<string>('');
+
+  const { entries: patchedEntries } = usePatchedGames();
+  const patchedKeys = new Set(Object.keys(patchedEntries));
+  const selectedPatched = selectedGame
+    ? patchedEntries[nonSteamPatchedKey(selectedGame.appid)]
+    : undefined;
 
   const dllOverrides: DllOverride[] = [
     { label: 'Automatic (Detect API)', value: 'auto' },
@@ -250,6 +263,7 @@ const NonSteamGamesSection = () => {
               gameDir,
               finalDllOverride,
               selectedExecutablePath,
+              selectedGame.appid,
             );
 
             if (installResponse.status === 'success') {
@@ -261,6 +275,7 @@ const NonSteamGamesSection = () => {
               }
 
               setResult(successMessage);
+              await refreshPatchedGames();
             } else {
               setResult(
                 `Failed to install ReShade: ${installResponse.message || 'Unknown error'}`,
@@ -309,13 +324,16 @@ const NonSteamGamesSection = () => {
           onOK={async () => {
             setResult('Uninstalling ReShade...');
 
-            const uninstallResponse =
-              await uninstallReshadeForNonSteamGame(gameDir);
+            const uninstallResponse = await uninstallReshadeForNonSteamGame(
+              gameDir,
+              selectedGame.appid,
+            );
 
             if (uninstallResponse.status === 'success') {
               setResult(
                 `ReShade uninstalled successfully from ${selectedGame.name}.`,
               );
+              await refreshPatchedGames();
             } else {
               setResult(
                 `Failed to uninstall ReShade: ${uninstallResponse.message || 'Unknown error'}`,
@@ -493,7 +511,7 @@ const NonSteamGamesSection = () => {
             <DropdownItem
               rgOptions={games.map((game) => ({
                 data: game,
-                label: game.name,
+                label: `${patchedKeys.has(nonSteamPatchedKey(game.appid)) ? '✅ ' : ''}${game.name}`,
               }))}
               selectedOption={selectedGame ? selectedGame : undefined}
               onChange={(option) => {
@@ -504,6 +522,14 @@ const NonSteamGamesSection = () => {
               strDefaultLabel="Select a non-Steam game..."
             />
           </PanelSectionRow>
+
+          {selectedGame && selectedPatched && (
+            <PanelSectionRow>
+              <div style={{ fontSize: '0.9em', opacity: 0.9 }}>
+                {patchedStatusText(selectedPatched)}
+              </div>
+            </PanelSectionRow>
+          )}
 
           {selectedGame && checkingExecutable && (
             <PanelSectionRow>
@@ -561,7 +587,11 @@ const NonSteamGamesSection = () => {
                   onClick={handleInstallReShade}
                   disabled={!selectedDll || apiDetecting}
                 >
-                  {apiDetecting ? 'Detecting API...' : 'Install ReShade'}
+                  {apiDetecting
+                    ? 'Detecting API...'
+                    : selectedPatched
+                      ? 'Reinstall'
+                      : 'Install ReShade'}
                 </ButtonItem>
               </PanelSectionRow>
               <PanelSectionRow>

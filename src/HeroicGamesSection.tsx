@@ -8,6 +8,12 @@ import {
   showModal,
 } from '@decky/ui';
 import { useEffect, useState } from 'react';
+import {
+  heroicPatchedKey,
+  patchedStatusText,
+  refreshPatchedGames,
+  usePatchedGames,
+} from './patchedGames';
 
 // Define interfaces
 interface HeroicGameInfo {
@@ -71,7 +77,7 @@ interface HeroicExecutableDetectionResponse {
 // Define callables
 const findHeroicGames = callable<[], HeroicResponse>('find_heroic_games');
 const installReshadeForHeroicGame = callable<
-  [string, string, string],
+  [string, string, string, string],
   HeroicResponse
 >('install_reshade_for_heroic_game');
 const uninstallReshadeForHeroicGame = callable<[string], HeroicResponse>(
@@ -105,6 +111,12 @@ const HeroicGamesSection = () => {
   const [checkingExecutable, setCheckingExecutable] = useState<boolean>(false);
   const [selectedExecutablePath, setSelectedExecutablePath] =
     useState<string>('');
+
+  const { entries: patchedEntries } = usePatchedGames();
+  const patchedKeys = new Set(Object.keys(patchedEntries));
+  const selectedPatched = selectedGame
+    ? patchedEntries[heroicPatchedKey(selectedGame.path)]
+    : undefined;
 
   const dllOverrides: DllOverride[] = [
     { label: 'Automatic (Detect API)', value: 'auto' },
@@ -249,6 +261,7 @@ const HeroicGamesSection = () => {
               selectedGame.path,
               finalDllOverride,
               selectedExecutablePath,
+              selectedGame.name,
             );
 
             if (installResponse.status !== 'success') {
@@ -257,6 +270,8 @@ const HeroicGamesSection = () => {
               );
               return;
             }
+
+            await refreshPatchedGames();
 
             let configFound = false;
 
@@ -368,6 +383,7 @@ const HeroicGamesSection = () => {
               setResult(
                 `ReShade uninstalled successfully from ${selectedGame.name}.`,
               );
+              await refreshPatchedGames();
 
               // Try to update config if we have config information to remove the env var
               let configUpdated = false;
@@ -582,7 +598,7 @@ const HeroicGamesSection = () => {
             <DropdownItem
               rgOptions={heroicGames.map((game) => ({
                 data: game,
-                label: game.name,
+                label: `${patchedKeys.has(heroicPatchedKey(game.path)) ? '✅ ' : ''}${game.name}`,
               }))}
               selectedOption={selectedGame ? selectedGame : undefined}
               onChange={(option) => {
@@ -593,6 +609,14 @@ const HeroicGamesSection = () => {
               strDefaultLabel="Select a Heroic game..."
             />
           </PanelSectionRow>
+
+          {selectedGame && selectedPatched && (
+            <PanelSectionRow>
+              <div style={{ fontSize: '0.9em', opacity: 0.9 }}>
+                {patchedStatusText(selectedPatched)}
+              </div>
+            </PanelSectionRow>
+          )}
 
           {selectedGame && checkingExecutable && (
             <PanelSectionRow>
@@ -650,7 +674,11 @@ const HeroicGamesSection = () => {
                   onClick={handleInstallReShade}
                   disabled={!selectedDll || apiDetecting}
                 >
-                  {apiDetecting ? 'Detecting API...' : '🔧 Install ReShade'}
+                  {apiDetecting
+                    ? 'Detecting API...'
+                    : selectedPatched
+                      ? 'Reinstall'
+                      : '🔧 Install ReShade'}
                 </ButtonItem>
               </PanelSectionRow>
               <PanelSectionRow>

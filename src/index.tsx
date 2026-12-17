@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { IoMdColorPalette } from 'react-icons/io';
 import HeroicGamesSection from './HeroicGamesSection';
 import NonSteamGamesSection from './NonSteamGamesSection';
+import PatchedGamesSection from './PatchedGamesSection';
 import ShaderSelectionModal from './ShaderSelectionModal';
 import SteamGamesSection from './SteamGamesSection';
 import {
@@ -886,6 +887,7 @@ export default definePlugin(() => ({
   content: (
     <>
       <ReShadeInstallerSection />
+      <PatchedGamesSection />
       <SteamGamesSection />
       <NonSteamGamesSection />
       <HeroicGamesSection />
